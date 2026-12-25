@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>灯臂 LightArm</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#141b23; --line:#243040;
+    --fg:#e8eef6; --dim:#8fa3b8;
+    --on:#ffb648; --on-glow:rgba(255,182,72,.35);
+    --ok:#3ddc97; --bad:#ff6b6b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;padding:24px 20px calc(24px + env(safe-area-inset-bottom));
+    background:radial-gradient(120% 80% at 50% 0%,#16202b 0%,var(--bg) 60%);
+    color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    display:flex;flex-direction:column;align-items:center;gap:22px;
+    min-height:100%;user-select:none;
+  }
+  header{width:100%;max-width:420px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .brand{display:flex;align-items:center;gap:10px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--bad);transition:.3s}
+  .dot.ok{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+  .title{font-weight:600;letter-spacing:.02em}
+  .sub{font-size:12px;color:var(--dim)}
+  .pill{
+    font-size:12px;padding:6px 12px;border-radius:999px;
+    background:var(--panel);border:1px solid var(--line);color:var(--dim);
+    white-space:nowrap;
+  }
+  .pill.ok{color:var(--ok);border-color:rgba(61,220,151,.4)}
+
+  /* 大按钮 */
+  .btn-wrap{position:relative;display:grid;place-items:center;margin-top:8px}
+  .halo{
+    position:absolute;width:250px;height:250px;border-radius:50%;
+    background:radial-gradient(circle,var(--on-glow) 0%,transparent 65%);
+    opacity:0;transition:opacity .6s;pointer-events:none;
+  }
+  .halo.on{opacity:1}
+  .big{
+    width:230px;height:230px;border-radius:50%;border:1px solid var(--line);
+    background:linear-gradient(180deg,#1a242f,#101720);
+    color:var(--dim);font-size:20px;font-weight:600;letter-spacing:.08em;
+    display:grid;place-items:center;gap:10px;
+    box-shadow:0 18px 50px -20px #000, inset 0 1px 0 rgba(255,255,255,.05);
+    transition:transform .12s, box-shadow .4s, color .4s, border-color .4s;
+    cursor:pointer;padding:0;
+  }
+  .big:active{transform:scale(.965)}
+  .big.on{
+    color:#0b0f14;border-color:transparent;
+    background:linear-gradient(180deg,#ffd08a,#ffab3d);
+    box-shadow:0 20px 60px -18px var(--on-glow), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  .big svg{width:56px;height:56px;stroke-width:1.6}
+  .big[disabled]{opacity:.45;cursor:not-allowed}
+  .big .cap{font-size:13px;font-weight:500;letter-spacing:.1em;opacity:.85}
+
+  /* 次要操作 */
+  .row{width:100%;max-width:420px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .ghost{
+    padding:14px;border-radius:14px;border:1px solid var(--line);
+    background:var(--panel);color:var(--fg);font-size:14px;cursor:pointer;
+    transition:background .2s;
+  }
+  .ghost:active{background:#1b2530}
+  .ghost[disabled]{opacity:.4}
+
+  .card{
+    width:100%;max-width:420px;background:var(--panel);border:1px solid var(--line);
+    border-radius:16px;padding:16px 18px;font-size:13px;color:var(--dim);
+  }
+  .card b{color:var(--fg);font-weight:600}
+  .kv{display:flex;justify-content:space-between;padding:5px 0}
+  .kv span:last-child{color:var(--fg);font-variant-numeric:tabular-nums}
+
+  #toast{
+    position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));
+    transform:translate(-50%,20px);opacity:0;pointer-events:none;
+    background:#1f2b38;border:1px solid var(--line);color:var(--fg);
+    padding:11px 18px;border-radius:12px;font-size:14px;transition:.25s;
+    max-width:90vw;text-align:center;
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+
+  #warn{
+    display:none;width:100%;max-width:420px;padding:14px 16px;border-radius:14px;
+    background:rgba(255,107,107,.08);border:1px solid rgba(255,107,107,.35);
+    color:#ffb3b3;font-size:13px;line-height:1.6;
+  }
+  .hint{font-size:12px;color:#5f7386;text-align:center;max-width:420px;line-height:1.6}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="dot" id="dot"></div>
+    <div>
+      <div class="title">灯臂</div>
+      <div class="sub" id="devname">未连接</div>
+    </div>
+  </div>
+  <div class="pill" id="pill">未连接</div>
+</header>
+
+<div id="warn">
+  这个浏览器不支持 Web Bluetooth。<br>
+  · Android：用 <b>Chrome</b> 打开<br>
+  · iPhone：用 <b>Bluefy</b> 浏览器打开（App Store 免费）<br>
+  · 电脑：用 <b>Chrome / Edge</b>
+</div>
+
+<div class="btn-wrap">
+  <div class="halo" id="halo"></div>
+  <button class="big" id="big" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 18h6M10 21h4"/>
+      <path d="M12 3a6 6 0 0 0-3.5 10.9c.5.4.8 1 .8 1.6v.5h5.4v-.5c0-.6.3-1.2.8-1.6A6 6 0 0 0 12 3Z"/>
+    </svg>
+    <span class="cap" id="cap">未连接</span>
+  </button>
+</div>
+
+<div class="row">
+  <button class="ghost" id="btnConnect">连接设备</button>
+  <button class="ghost" id="btnSync" disabled>状态重置</button>
+</div>
+
+<div class="card">
+  <div class="kv"><span>连接状态</span><span id="sConn">—</span></div>
+  <div class="kv"><span>开关状态</span><span id="sState">—</span></div>
+  <div class="kv"><span>电池电压</span><span id="sBatt">—</span></div>
+  <div class="kv"><span>上次动作</span><span id="sLast">—</span></div>
+</div>
+
+<p class="hint">
+  点中间的大圆 → 切换开关。<br>
+  状态不对（比如手动按过墙上的开关）→ 点「状态重置」，让 App 和实际对齐。
+</p>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ====== UUID：必须和固件一致 ====== */
+  const SVC    = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+  const CH_TX  = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"; // 手机 → 设备（写指令）
+  const CH_RX  = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"; // 设备 → 手机（通知状态）
+  const DEVICE_NAME_PREFIX = "LightArm";
+
+  const $ = id => document.getElementById(id);
+  const el = {
+    dot:$("dot"), pill:$("pill"), devname:$("devname"),
+    big:$("big"), halo:$("halo"), cap:$("cap"),
+    connect:$("btnConnect"), sync:$("btnSync"),
+    sConn:$("sConn"), sState:$("sState"), sBatt:$("sBatt"), sLast:$("sLast"),
+    toast:$("toast"), warn:$("warn")
+  };
+
+  let device = null, txChar = null, rxChar = null;
+  let powered = false;        // 灯的当前状态（App 认为的）
+  let busy = false;
+
+  /* ---------- 工具 ---------- */
+  let toastTimer = null;
+  function toast(msg){
+    el.toast.textContent = msg;
+    el.toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>el.toast.classList.remove("show"), 1800);
+  }
+  function buzz(ms){ if(navigator.vibrate) navigator.vibrate(ms); }
+  const supported = !!(navigator.bluetooth);
+
+  /* ---------- UI 渲染 ---------- */
+  function render(){
+    const conn = !!txChar;
+    el.dot.classList.toggle("ok", conn);
+    el.pill.textContent = conn ? "已连接" : "未连接";
+    el.pill.classList.toggle("ok", conn);
+    el.devname.textContent = conn ? (device && device.name || DEVICE_NAME_PREFIX) : "未连接";
+
+    el.big.disabled = !conn || busy;
+    el.big.classList.toggle("on", powered && conn);
+    el.halo.classList.toggle("on", powered && conn);
+    el.cap.textContent = !conn ? "未连接" : (busy ? "动作中…" : (powered ? "已开灯" : "已关灯"));
+
+    el.connect.textContent = conn ? "断开" : "连接设备";
+    el.sync.disabled = !conn || busy;
+
+    el.sConn.textContent  = conn ? "已连接" : "断开";
+    el.sState.textContent = powered ? "开" : "关";
+  }
+
+  /* ---------- 连接 ---------- */
+  async function connect(){
+    if(!supported){ el.warn.style.display="block"; return; }
+    try{
+      el.connect.disabled = true;
+      device = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: DEVICE_NAME_PREFIX }],
+        optionalServices: [SVC]
+      });
+      device.addEventListener("gattserverdisconnected", onDisconnected);
+
+      const server  = await device.gatt.connect();
+      const service = await server.getPrimaryService(SVC);
+
+      txChar = await service.getCharacteristic(CH_TX);
+      rxChar = await service.getCharacteristic(CH_RX);
+
+      try{ await rxChar.startNotifications(); }catch(e){ /* 部分浏览器需要手动 */ }
+      rxChar.addEventListener("characteristicvaluechanged", onNotify);
+
+      toast("已连接");
+      buzz(15);
+      try{ await queryStatus(); }catch(e){}
+    }catch(err){
+      if(err && err.name === "NotFoundError"){ toast("已取消选择"); }
+      else { toast("连接失败：" + (err.message || err)); }
+      txChar = rxChar = null;
+    }finally{
+      el.connect.disabled = false;
+      render();
+    }
+  }
+
+  function onDisconnected(){
+    txChar = rxChar = null;
+    render();
+    toast("连接已断开");
+  }
+
+  async function disconnect(){
+    try{ if(device && device.gatt.connected) device.gatt.disconnect(); }catch(e){}
+    txChar = rxChar = null;
+    render();
+  }
+
+  /* ---------- 收发 ---------- */
+  async function send(cmd){
+    if(!txChar) throw new Error("未连接");
+    const data = new TextEncoder().encode(cmd);
+    if(txChar.writeValueWithResponse) await txChar.writeValueWithResponse(data);
+    else await txChar.writeValue(data);
+  }
+
+  function onNotify(e){
+    const txt = new TextDecoder().decode(e.target.value);
+    // 设备上报格式： S=1;B=3.92;T=1712
+    txt.split(";").forEach(pair=>{
+      const [k,v] = pair.split("=");
+      if(k === "S" && v !== undefined){
+        powered = (v.trim() === "1");
+      }else if(k === "B" && v){
+        const volt = parseFloat(v);
+        if(!isNaN(volt)){
+          el.sBatt.textContent = volt.toFixed(2) + " V" + (volt < 3.45 ? "（偏低）" : "");
+        }
+      }
+    });
+    render();
+  }
+
+  async function queryStatus(){
+    await send("?");
+    setTimeout(render, 120);
+  }
+
+  /* ---------- 动作 ---------- */
+  async function toggle(){
+    if(!txChar || busy) return;
+    busy = true;
+    const target = !powered;
+    el.cap.textContent = "动作中…";
+    render();
+    try{
+      await send(target ? "1" : "0");
+      // 先乐观更新，随后以设备通知为准
+      powered = target;
+      el.sState.textContent = target ? "开" : "关";
+      el.sLast.textContent = new Date().toLocaleTimeString("zh-CN",{hour12:false});
+      buzz(25);
+    }catch(err){
+      toast("指令失败：" + (err.message || err));
+    }finally{
+      setTimeout(()=>{ busy = false; render(); }, 900);
+    }
+  }
+
+  async function resetState(){
+    if(!txChar || busy) return;
+    busy = true; render();
+    try{
+      await send("r");          // 设备把内部状态置为"关"，不动机械
+      powered = false;
+      el.sState.textContent = "关";
+      toast("状态已重置为「关」");
+      buzz(15);
+    }catch(err){
+      toast("操作失败：" + (err.message || err));
+    }finally{
+      busy = false; render();
+    }
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  el.big.addEventListener("click", toggle);
+  el.connect.addEventListener("click", ()=> txChar ? disconnect() : connect());
+  el.sync.addEventListener("click", resetState);
+
+  // 页面回到前台时，如果还连着就刷一下状态
+  document.addEventListener("visibilitychange", ()=>{
+    if(!document.hidden && txChar){ queryStatus().catch(()=>{}); }
+  });
+
+  if(!supported){ el.warn.style.display = "block"; }
+  render();
+})();
+</script>
+</body>
+</html>
